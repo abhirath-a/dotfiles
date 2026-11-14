@@ -60,7 +60,32 @@
         openRepo
       ];
     };
+  flake.darwinModules.git = { pkgs, ... }: {
+    hjem.users.abhi = {
+      packages = [ pkgs.git ];
 
+      files.".gitconfig".text = ''
+        [user]
+          name = Abhirath Agasanakoppa
+          email = hello@abhirath.net
+
+        [init]
+          defaultBranch = main
+
+        [pull]
+          rebase = true
+
+        [push]
+          autoSetupRemote = true
+
+        [core]
+          editor = nvim
+
+        [fetch]
+          prune = true
+      '';
+    };
+  };
   perSystem = { pkgs, ... }: {
     packages.git = inputs.wrapper-modules.wrappers.git.wrap {
       inherit pkgs;

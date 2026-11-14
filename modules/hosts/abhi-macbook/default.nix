@@ -10,6 +10,7 @@
       sioyek
       yazi
       sops
+      git
     ];
   };
 }
