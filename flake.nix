@@ -32,8 +32,25 @@
       url = "github:nix-darwin/nix-darwin/master";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    
+
     keyframe.url = "github:abhirath-a/keyframe";
+
+    neru.url = "github:y3owk1n/neru";
+
+    impeccable = {
+      url = "github:pbakaus/impeccable";
+      flake = false;
+    };
+
+    tstack = {
+      url = "github:t3dotgg/tstack";
+      flake = false;
+    };
+
+    matt-skills = {
+      url = "github:mattpocock/skills";
+      flake = false;
+    };
   };
 
   outputs = inputs: inputs.flake-parts.lib.mkFlake { inherit inputs; } (inputs.import-tree ./modules);

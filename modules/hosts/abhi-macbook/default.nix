@@ -4,13 +4,18 @@
       abhi-macbookConfiguration
       ghostty
       hjem
-      kanata
+      # kanata
       aerospace
       spotify
       sioyek
       yazi
       sops
       git
+      pi
+      dnsmasq
+      neru
+      # wireguard
+      rex
     ];
   };
 }

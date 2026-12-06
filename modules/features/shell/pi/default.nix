@@ -1,9 +1,69 @@
 { inputs, lib, ... }:
-{
-  flake.nixosModules.pi =
+let
+  discoverSkills =
+    root:
+    let
+      entries = builtins.readDir root;
+    in
+    if builtins.pathExists "${root}/SKILL.md" then
+      [ root ]
+    else
+      lib.concatLists (
+        lib.mapAttrsToList (
+          name: type:
+          if type == "directory" && !(lib.hasPrefix "." name) then discoverSkills "${root}/${name}" else [ ]
+        ) entries
+      );
+
+  selectSkills =
+    root: names:
+    builtins.filter (path: builtins.elem (builtins.baseNameOf path) names) (discoverSkills root);
+  piModule =
     { pkgs, ... }:
     let
-      # Realise the browser and SDK during the system build, not during a test.
+      isLinux = pkgs.stdenv.hostPlatform.isLinux;
+      cliTools = with pkgs; [
+        git
+        github-cli
+        ripgrep
+        fd
+        ast-grep
+        sd
+        delta
+        jq
+        yq-go
+        sqlite
+        poppler-utils
+        curl
+        wget
+        tree
+        just
+        gnumake
+        cmake
+        ninja
+        shellcheck
+        shfmt
+        nixfmt
+        python3
+        uv
+        nodejs_24
+        pnpm
+        git
+        rtk
+      ];
+      # reactSkills = pkgs.fetchzip {
+      #   url = "https://codeload.github.com/vercel-labs/agent-skills/tar.gz/5a37a6329fbad3666c3207392a6a7c0110e92efb";
+      #   extension = "tar.gz";
+      #
+      #   hash = "sha256-gGacyJJnu1wf2y1CKGVjIyVbTOBnkly2ouYQSbgPb0E=";
+      # };
+      # anthropicSkills = pkgs.fetchzip {
+      #   url = "https://codeload.github.com/anthropics/skills/tar.gz/e4bb5d960d87126ff3b3a8af1a104b7db67560ba";
+      #   extension = "tar.gz";
+      #
+      #   hash = "sha256-Gr9LatjawHHK9uKpoclWoiDHZ0NTpP3/4Pmeatl8p/Q=";
+      # };
+      # Realise the browser and SDK during the system build.
       android = (pkgs.androidenv.override { licenseAccepted = true; }).composeAndroidPackages {
         platformVersions = [ "35" ];
         buildToolsVersions = [ "35.0.0" ];
@@ -16,8 +76,6 @@
       };
       sdk = "${android.androidsdk}/libexec/android-sdk";
       devTools = [
-        pkgs.nodejs_24
-        pkgs.pnpm
         pkgs.chromium
         pkgs.chromedriver
         pkgs.xorg-server # Xvfb for pi-browser's default headed mode.
@@ -28,14 +86,16 @@
         pkgs.gnutar
         pkgs.unzip
         pkgs.zip
-        pkgs.gnumake
         pkgs.gcc
         pkgs.pkg-config
         pkgs.typst
       ];
       androidAvd = pkgs.writeShellApplication {
         name = "pi-android-avd";
-        runtimeInputs = [ android.androidsdk pkgs.jdk17 ];
+        runtimeInputs = [
+          android.androidsdk
+          pkgs.jdk17
+        ];
         text = ''
           export ANDROID_HOME=${sdk}
           export ANDROID_SDK_ROOT=${sdk}
@@ -55,68 +115,87 @@
       };
       devCheck = pkgs.writeShellApplication {
         name = "pi-dev-check";
-        runtimeInputs = devTools;
+        runtimeInputs = cliTools ++ devTools;
         text = builtins.readFile ./dev-check.sh;
       };
     in
     {
-      imports = [ inputs.pi.nixosModules.default ];
+      # The upstream module only declares Pi options and systemPackages, which
+      # nix-darwin also supports. Drop flake-parts' NixOS class annotation.
+      imports = [ (builtins.removeAttrs inputs.pi.nixosModules.default [ "_class" ]) ];
 
       # Current NixOS/systemd supplies Android USB uaccess rules automatically.
       # KVM still needs host group membership; jail mounts cannot grant it.
-      users.users.abhi.extraGroups = [ "kvm" ];
-      # environment.systemPackages = devTools ++ [ androidAvd devCheck ];
-      environment.sessionVariables = {
-        "SEARXNG_URL" = "https://searxng.home.abhirath.net";
+      users = lib.mkIf isLinux {
+        users.abhi.extraGroups = [ "kvm" ];
       };
+      environment.systemPackages = lib.mkIf (!isLinux) cliTools;
       programs.pi.coding-agent = {
         enable = true;
-
-        skills =
-          let
-            baseDir = ./skills;
-
-            folderPaths = lib.mapAttrsToList (name: type: baseDir + "/${name}") (
-              lib.filterAttrs (name: type: type == "directory") (builtins.readDir baseDir)
-            );
-          in
-          folderPaths;
 
         themes = [ ./kanso.json ];
         extensions = [
           ./extensions/header.ts
           ./extensions/ask-question.ts
-          ./extensions/bash-guard
+          # ./extensions/bash-guard
           ./extensions/prompt-snippets
         ];
+        environment.SEARXNG_URL.value = "https://searxng.home.abhirath.net";
         rules = ''
-          You operate in my NixOS development environment.
-
-          - Inspect existing code and conventions before changing anything.
-          - Prefer simple, focused solutions; avoid unnecessary dependencies and unrelated refactoring.
-          - Work autonomously on reversible implementation decisions.
-          - Ask when requirements are materially ambiguous or a decision involves major architecture, significant dependencies, or destructive changes.
-          - Run pi-dev-check before visual testing. Node.js 24, npm, pnpm, Chromium, chromedriver, Xvfb, ADB, and an Android 35 SDK/image are preinstalled; do not download Puppeteer/Playwright browsers or fetch an on-demand Nix browser closure.
-          - Use PI_BROWSER_EXECUTABLE / PUPPETEER_EXECUTABLE_PATH for browser automation. With Playwright/Patchright, pass process.env.PI_BROWSER_EXECUTABLE as executablePath explicitly; do not assume a bundled browser works on NixOS.
-          - The browser tool intentionally blocks localhost/private networks. For local app tests use Chromium's CLI or project-local Playwright/Puppeteer with the installed executable, not the browser tool. Do not disable its network protections.
-          - For Android, check adb devices -l, emulator -list-avds, and /dev/kvm first. pi-android-avd creates a reusable AVD from the preinstalled image. Ask before interacting with a physical device or wiping existing emulator data. Never claim native visual tests ran without a connected device or running emulator.
-          - iOS simulators do not run on Linux. Request user screenshots or a Mac/iOS-capable environment for iOS visual testing.
-          - Verify changes with relevant checks and tests. Investigate failures.
-          - Be concise. Report outcomes, blockers, and important tradeoffs.
+          Nix is available. Prefer the project's dev shell (nix develop -c <command>), or use nix shell nixpkgs#<tool> -c <command> for missing one-off tools. Report sandbox restrictions if they block Nix.
+          Inspect repo instructions and git status. Preserve user changes. Carry reversible work through implementation, verification, and recovery. Ask about material ambiguity or irreversible actions.
+          Search with rg or rg --files. Use ast-grep for syntax-aware matches. Bound reads and command output. Delegate only when it saves work overall. Report results and checks briefly.
+          ${lib.optionalString isLinux "For visual tests, check pi-dev-check and use the preinstalled browser/Android SDK."}
+          For local app tests, use the project's browser runner with an installed browser. Keep web-tool network protections in place. Ask before using physical devices.
         '';
         settings = {
           defaultProvider = "openai-codex";
+          defaultThinkingLevel = "medium";
+          "observational-memory".model = {
+            provider = "google";
+            id = "gemini-3.8-flash";
+            thinking = "low";
+          };
+          # The shell provides search and listing with no extra tool schemas.
+          defaultTools = [
+            "read"
+            "bash"
+            "edit"
+            "write"
+          ];
+          skills = [
+            # "${reactSkills}/skills/react-best-practices"
+            # "${anthropicSkills}/skills/pdf"
+            ./skills/asd-ste100
+            "${inputs.impeccable}/.pi/skills/impeccable"
+            "${inputs.impeccable}"
+
+          ]
+          ++ selectSkills "${inputs.matt-skills}" [
+            "grill-me"
+            "grilling"
+            "domain-modeling"
+            "grill-with-docs"
+          ]
+          ++ selectSkills "${inputs.tstack}/skills" [
+            "file-pr"
+            "babysit-pr"
+            "leaving-pr-comments"
+          ];
           packages = [
             "npm:@blazer2k/searxng-suite@0.2.3"
-            "npm:@tintinweb/pi-subagents@0.19.0"
+            # "npm:@tintinweb/pi-subagents@0.20.0"
+            "npm:pi-subagents@0.9.0"
             "npm:@kvidzibo/pi-browser@0.1.0"
+            "npm:pi-observational-memory@3.1.4"
+            "npm:pi-ast-sgrep@2.7.0"
           ];
         };
         # ---------------------------------------------------------------------
         # Bubblewrap jail
         # ---------------------------------------------------------------------
 
-        jail = {
+        jail = lib.mkIf isLinux {
           enable = true;
 
           permissions =
@@ -191,26 +270,25 @@
               #
               # add-pkg-deps includes the package runtime closure and adds
               # its bin/ directory to PATH inside the jail.
-              (add-pkg-deps (devTools ++ [ androidAvd devCheck ] ++ [
-                pkgs.git
+              (add-pkg-deps (
+                cliTools
+                ++ devTools
+                ++ [
+                  androidAvd
+                  devCheck
+                ]
+                ++ [
+                  pkgs.coreutils
+                  pkgs.findutils
+                  pkgs.diffutils
+                  pkgs.gnugrep
+                  pkgs.gnused
+                  pkgs.gawk
 
-                pkgs.ripgrep
-                pkgs.fd
-                pkgs.jq
-                pkgs.curl
-
-                pkgs.coreutils
-                pkgs.findutils
-                pkgs.diffutils
-                pkgs.gnugrep
-                pkgs.gnused
-                pkgs.gawk
-
-                pkgs.nix
-                pkgs.bash
-                pkgs.uv
-                pkgs.python3
-              ]))
+                  pkgs.nix
+                  pkgs.bash
+                ]
+              ))
 
               # Useful so git/git know your identity and preferences.
               #
@@ -220,4 +298,8 @@
         };
       };
     };
+in
+{
+  flake.nixosModules.pi = piModule;
+  flake.darwinModules.pi = piModule;
 }

@@ -38,6 +38,9 @@
       programs.zsh = {
         enable = true;
         enableCompletion = true;
+        enableFzfCompletion = true;
+        enableFzfHistory = true;
+        enableSyntaxHighlighting = true;
 
         interactiveShellInit = ''
           setopt HIST_IGNORE_DUPS
@@ -53,27 +56,36 @@
         self.packages.${pkgs.stdenv.hostPlatform.system}.nvim
         self.packages.${pkgs.stdenv.hostPlatform.system}.tmux
         inputs.helium.packages.${pkgs.stdenv.hostPlatform.system}.default
-        firefox
-        handy
+        qt6.qt3d
         ripgrep
         fd
         fzf
         jq
         wget
         curl
-        direnv
         tree
         just
         iosevka-bin
         anki-bin
         codex
         secretive
+        github-cli
+        lazygit
       ];
+
+      programs.direnv = {
+        enable = true;
+        nix-direnv.enable = true;
+        silent = true;
+        enableZshIntegration = true;
+      };
 
       environment.variables = {
         "EDITOR" = "nvim";
         "MANPAGER" = "nvim +Man!";
         "HISTIGNORE" = "exit:cd:ls:bg:fg:history:f:fd:vim";
+        PI_NTFY_URL = "https://ntfy.home.abhirath.net";
+        PI_NTFY_TOPIC = "pi";
       };
 
       nixpkgs.config.allowUnfree = true;

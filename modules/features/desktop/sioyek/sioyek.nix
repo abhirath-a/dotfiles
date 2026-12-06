@@ -7,9 +7,9 @@ let
       isDarwin = pkgs.stdenv.isDarwin;
 
       configDir =
-        if isDarwin then
-          "Library/Application Support/sioyek"
-        else
+        # if isDarwin then
+        #   "Library/Application Support/sioyek"
+        # else
           ".config/sioyek";
 
       pdfScript = pkgs.writeShellApplication {

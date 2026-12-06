@@ -26,6 +26,9 @@
 
     sops = {
       defaultSopsFile = ../../../secrets/secrets.yaml;
+      secrets = {
+        "abhi-macbook_wireguard_private_key" = { };
+      };
     };
   };
 }

@@ -3,3 +3,6 @@
 *.pem
 *.p12
 *.csr
+.DS_Store
+.asgrep/
+.codex/
